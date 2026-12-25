@@ -1,0 +1,58 @@
+# Cloud Build definition for the rollout-controller.
+# Triggered by push to main (or via GitHub Actions deploy.yml).
+
+steps:
+  # Step 1: Run unit tests (fail fast) — uses local deps, no google-cloud needed
+  - name: "python:3.12-slim"
+    entrypoint: "bash"
+    args:
+      - "-c"
+      - |
+        pip install --no-cache-dir -r requirements.txt pytest
+        python -m pytest tests/ -v
+    dir: "services/rollout-controller"
+
+  # Step 2: Build container with security hardening — uses requirements-prod.txt
+  - name: "gcr.io/cloud-builders/docker"
+    args:
+      - "build"
+      - "--platform=linux/amd64"
+      - "--tag=us-central1-docker.pkg.dev/$PROJECT_ID/${_REPO}/rollout-controller:${_TAG}"
+      - "--tag=us-central1-docker.pkg.dev/$PROJECT_ID/${_REPO}/rollout-controller:latest"
+      - "--build-arg=PYTHON_VERSION=3.12"
+      - "."
+    dir: "services/rollout-controller"
+
+  # Step 3: Push to Artifact Registry
+  - name: "gcr.io/cloud-builders/docker"
+    args:
+      - "push"
+      - "--all-tags"
+      - "us-central1-docker.pkg.dev/$PROJECT_ID/${_REPO}/rollout-controller"
+    dir: "services/rollout-controller"
+
+  # Step 4: Deploy to Cloud Run
+  - name: "gcr.io/cloud-builders/gcloud"
+    args:
+      - "run"
+      - "deploy"
+      - "deploy-guardian-controller"
+      - "--image=us-central1-docker.pkg.dev/$PROJECT_ID/${_REPO}/rollout-controller:${_TAG}"
+      - "--region=us-central1"
+      - "--no-allow-unauthenticated"
+      - "--service-account=dev-sa-rollout-controller@$PROJECT_ID.iam.gserviceaccount.com"
+      - "--set-env-vars=GOOGLE_CLOUD_PROJECT=$PROJECT_ID"
+      - "--min-instances=0"
+      - "--max-instances=3"
+    dir: "services/rollout-controller"
+
+images:
+  - "us-central1-docker.pkg.dev/$PROJECT_ID/${_REPO}/rollout-controller:${_TAG}"
+  - "us-central1-docker.pkg.dev/$PROJECT_ID/${_REPO}/rollout-controller:latest"
+
+options:
+  default_logs_bucket_behavior: REGIONAL_USER_OWNED_BUCKET
+
+substitutions:
+  _REPO: "deploy-guardian"
+  _TAG: "v2"

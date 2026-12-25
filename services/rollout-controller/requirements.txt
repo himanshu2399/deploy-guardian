@@ -1,0 +1,11 @@
+# Minimal requirements for LOCAL development and testing only.
+# Google Cloud SDK packages are NOT here — they install automatically
+# inside the Docker container at Cloud Run build time (Python 3.12).
+#
+# For local testing, just need: fastapi, uvicorn, pydantic, numpy, httpx
+
+fastapi==0.115.4
+uvicorn[standard]==0.32.0
+pydantic==2.9.2
+httpx==0.27.2
+numpy==2.1.3

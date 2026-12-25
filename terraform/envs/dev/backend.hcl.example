@@ -1,0 +1,4 @@
+# Copy this file to backend.hcl and set a bucket you own.
+# The bucket must exist before terraform init.
+bucket = "replace-with-your-unique-state-bucket"
+prefix = "dev"

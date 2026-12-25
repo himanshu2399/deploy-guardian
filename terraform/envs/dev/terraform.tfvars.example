@@ -1,0 +1,9 @@
+project_id         = "YOUR_GCP_PROJECT_ID"
+region             = "us-central1"
+environment        = "dev"
+billing_account_id = "01XXXX-XXXXXX-XXXXXX"
+alert_email        = "you@example.com"
+budget_amount      = 10
+repository         = "YOUR_GITHUB_OWNER/deploy-guardian"
+repository_owner   = "YOUR_GITHUB_OWNER"
+branch             = "main"

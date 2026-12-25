@@ -1,0 +1,46 @@
+# Terraform
+.terraform/
+terraform.tfstate*
+*.tfvars
+backend.hcl
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+.venv/
+env/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Artifacts
+*.tar.gz
+*.zip
+
+# Secrets
+*.key
+*.pem
+*.json
+.env
+.env.local
+
+# Local state
+.tfstate.backup
+
+# Temporary files
+*~
+*.tmp
+
+# Cloud credentials
+*.gcp.json

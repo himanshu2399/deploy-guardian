@@ -1,0 +1,203 @@
+main:
+  params: [args]
+  steps:
+    - init:
+        assign:
+          - project: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
+          - region: ${sys.get_env("GOOGLE_CLOUD_LOCATION")}
+          - service: dev-demo-svc
+          - url: ${"https://run.googleapis.com/v2/projects/" + project + "/locations/" + region + "/services/" + service}
+          - controller: ${sys.get_env("CONTROLLER_URL")}
+          - candidate: ${args.canary_revision}
+          - stage: 5
+          - rollback: true
+          - reason: "Evaluation timed out"
+          - failed: false
+          - verdict: null
+    - inspect:
+        call: http.get
+        args:
+          url: ${url}
+          auth: {type: OAuth2}
+        result: live
+    - preflight:
+        switch:
+          - condition: ${default(map.get(live.body,"reconciling"),false) or len(live.body.trafficStatuses) != 1 or live.body.trafficStatuses[0].percent != 100 or live.body.latestCreatedRevision != live.body.name + "/revisions/" + candidate or live.body.trafficStatuses[0].revision == candidate}
+            raise: "Expected a stable baseline and a newly created revision at zero traffic"
+    - baseline:
+        assign:
+          - stable: ${live.body.trafficStatuses[0].revision}
+    - start:
+        call: http.post
+        args:
+          url: ${controller + "/deployments"}
+          auth: {type: OIDC, audience: "${controller}"}
+          body:
+            project_id: ${project}
+            region: ${region}
+            service_name: ${service}
+            canary_revision: ${candidate}
+            baseline_revision: ${stable}
+            evaluation_window_minutes: 3
+        result: record
+    - endpoint:
+        assign:
+          - deployment: ${controller + "/deployments/" + record.body.deployment_id}
+    - runStages:
+        try:
+          steps:
+            - shift:
+                call: route
+                args: {url: "${url}", stable: "${stable}", candidate: "${candidate}", percent: "${stage}"}
+            - settle:
+                call: sys.sleep
+                args: {seconds: 185}
+            - reset:
+                assign:
+                  - retries: 0
+            - evaluate:
+                call: http.post
+                args:
+                  url: ${deployment + "/evaluate"}
+                  auth: {type: OIDC, audience: "${controller}"}
+                  body:
+                    current_stage: ${string(stage)}
+                result: verdict
+            - decide:
+                switch:
+                  - condition: ${verdict.body.decision == "wait" and retries < 4}
+                    next: pause
+                  - condition: ${verdict.body.decision != "promote"}
+                    next: reject
+                  - condition: ${stage == 100}
+                    next: accept
+            - advance:
+                assign:
+                  - stage: ${int(verdict.body.next_stage)}
+                next: shift
+            - pause:
+                call: sys.sleep
+                args: {seconds: 30}
+            - countRetry:
+                assign:
+                  - retries: ${retries + 1}
+                next: evaluate
+            - reject:
+                assign:
+                  - reason: ${verdict.body.reason}
+                next: restore
+            - accept:
+                assign:
+                  - rollback: false
+                  - reason: ${verdict.body.reason}
+        except:
+          as: err
+          steps:
+            - failure:
+                assign:
+                  - failed: true
+                  - reason: ${"Workflow error - " + err.message}
+    - check:
+        switch:
+          - condition: ${not rollback}
+            next: finish
+    - restore:
+        try:
+          call: route
+          args: {url: "${url}", stable: "${stable}", candidate: "${candidate}", percent: 0}
+        retry:
+          predicate: ${http.default_retry_predicate}
+          max_retries: 3
+          backoff: {initial_delay: 3, max_delay: 15, multiplier: 2}
+    - finish:
+        call: http.post
+        args:
+          url: ${deployment + "/finish"}
+          auth: {type: OIDC, audience: "${controller}"}
+          body:
+            force_rollback: ${rollback}
+            notes: ${reason}
+        result: saved
+    - reportError:
+        switch:
+          - condition: ${failed}
+            raise: ${reason}
+    - report:
+        return:
+          record: ${saved.body}
+          evaluation: ${verdict.body}
+
+route:
+  params: [url, stable, candidate, percent]
+  steps:
+    - readCurrent:
+        call: http.get
+        args:
+          url: ${url}
+          auth: {type: OAuth2}
+        result: current
+    - alreadyRestored:
+        switch:
+          - condition: ${percent == 0 and not default(map.get(current.body,"reconciling"),false) and len(current.body.trafficStatuses) == 1 and current.body.trafficStatuses[0].revision == stable and current.body.trafficStatuses[0].percent == 100}
+            return: true
+    - targets:
+        assign:
+          - split: []
+          - polls: 0
+    - includeStable:
+        switch:
+          - condition: ${percent < 100}
+            assign:
+              - item:
+                  type: TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION
+                  revision: ${stable}
+                  percent: ${100 - percent}
+              - split: ${list.concat(split, item)}
+    - includeCandidate:
+        switch:
+          - condition: ${percent > 0}
+            assign:
+              - item:
+                  type: TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION
+                  revision: ${candidate}
+                  percent: ${percent}
+              - split: ${list.concat(split, item)}
+    - patch:
+        call: http.patch
+        args:
+          url: ${url + "?updateMask=traffic"}
+          auth: {type: OAuth2}
+          body:
+            etag: ${current.body.etag}
+            traffic: ${split}
+    - delay:
+        call: sys.sleep
+        args: {seconds: 5}
+    - read:
+        call: http.get
+        args:
+          url: ${url}
+          auth: {type: OAuth2}
+        result: actual
+    - inspect:
+        assign:
+          - polls: ${polls + 1}
+          - matched: 0
+    - compare:
+        for:
+          value: target
+          in: ${actual.body.trafficStatuses}
+          steps:
+            - match:
+                switch:
+                  - condition: ${(target.revision == stable and target.percent == 100 - percent) or (target.revision == candidate and target.percent == percent)}
+                    assign:
+                      - matched: ${matched + 1}
+    - ready:
+        switch:
+          - condition: ${not default(map.get(actual.body,"reconciling"),false) and matched == len(split) and matched == len(actual.body.trafficStatuses)}
+            return: true
+          - condition: ${polls < 24}
+            next: delay
+    - timeout:
+        raise: "Cloud Run did not converge to requested traffic"

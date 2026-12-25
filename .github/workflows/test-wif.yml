@@ -1,0 +1,49 @@
+name: Test WIF Authentication
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test-auth:
+    name: Test Workload Identity Federation
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Verify authentication
+        run: |
+          echo "Testing gcloud authentication..."
+          gcloud auth list
+
+          echo ""
+          echo "Project info:"
+          gcloud config get project
+
+          echo ""
+          echo "Current identity:"
+          gcloud config get account
+
+          echo ""
+          echo "✅ WIF authentication successful!"

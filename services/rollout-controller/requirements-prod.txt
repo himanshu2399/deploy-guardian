@@ -1,0 +1,14 @@
+# Production dependencies — installed inside the Docker container
+# at Cloud Run build time. Uses Python 3.12, which is fully supported.
+#
+# Include this file in the Dockerfile instead of requirements.txt.
+# See README.md for details.
+
+fastapi==0.115.4
+uvicorn[standard]==0.32.0
+google-cloud-monitoring==2.22.0
+google-cloud-firestore==2.19.0
+google-cloud-run==0.10.9
+pydantic==2.9.2
+httpx==0.27.2
+numpy==2.1.3
