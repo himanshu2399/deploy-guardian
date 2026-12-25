@@ -14,7 +14,7 @@ The dev environment is running in `us-central1`. Cloud Workflows `dev-guardian-r
 
 | Phase | Status | Evidence and remaining work |
 | --- | --- | --- |
-| 0 · Foundation | Implemented, validation incomplete | Billing budget and WIF are configured. The source now restricts WIF to `main`, but the live GCP provider still trusts the repository across branches until that Terraform change is applied. A successful GitHub Actions WIF run has not been verified. |
+| 0 · Foundation | Implemented, validation incomplete | Billing budget and WIF are configured. The source now restricts WIF to `main`, but the live GCP provider still trusts the repository across branches until that Terraform change is applied. The first GitHub Actions run after upload failed before GCP authentication because the WIF provider repository variable was empty. |
 | 1 · Demo service | Core deployed, SLO alerts incomplete | Cloud Run demo and fault injection are deployed and tested. The SLO alert module is commented out in dev. Only the budget alert is enabled. |
 | 2 · Rollout controller | Complete and deployed | Controller, Firestore ledger and Monitoring evaluator are deployed. Fourteen unit tests passed. |
 | 2b · Controller Terraform | Pending | There is no Terraform module for the controller service and its IAM setup. |
@@ -22,7 +22,7 @@ The dev environment is running in `us-central1`. Cloud Workflows `dev-guardian-r
 | 4 · Release CI/CD | Pending | The repository has a WIF smoke test and a controller Cloud Build config. It has no GitHub Actions release workflow to stage demo images, start a rollout and report the outcome. |
 | 5 · Rollout dashboards | Pending | Rollout dashboards and success-rate or rollback-reason views are not implemented. |
 
-**Deploy Guardian is not fully complete.** The core progressive delivery flow works and is tested. The remaining work is WIF run verification, enabling or replacing the dev SLO alerts, Phase 2b Terraform, release automation and rollout dashboards.
+**Deploy Guardian is not fully complete.** The core progressive delivery flow works and is tested. The remaining work is configuring and rerunning the WIF check, applying the live WIF branch restriction, enabling or replacing the dev SLO alerts, Phase 2b Terraform, release automation and rollout dashboards.
 
 ### Completed rollout checks
 
@@ -222,7 +222,7 @@ Configured cost controls include a $10 billing budget alert, Cloud Run scale-to-
 ## Security and operational limits
 
 - The rollout controller is private. Workflow calls use OIDC. The controller service account can read Cloud Monitoring data and use Firestore.
-- The source Terraform restricts GitHub WIF token exchange to the configured repository and branch. The live provider condition is still repository-wide until the pending Terraform update is applied. The GitHub WIF smoke test has not yet been verified successfully.
+- The source Terraform restricts GitHub WIF token exchange to the configured repository and branch. The live provider condition is still repository-wide until the pending Terraform update is applied. The first post-upload WIF run failed before GCP authentication because the provider variable was empty. Configure the repository Actions variables and rerun the check.
 - The workflow service account can invoke the controller and update the demo service. Cloud Run's `run.services.update` permission applies to service updates generally, not only traffic changes. Keep workflow edit and execute access limited.
 - The demo service is publicly reachable for synthetic traffic. Its health endpoint does not apply faults.
 - The demo is a test service, not a production control plane. There is no release pipeline, alert dashboard or pager integration yet.

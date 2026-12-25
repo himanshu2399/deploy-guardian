@@ -143,6 +143,6 @@ These components are expected to have low usage in this dev project. Actual char
 
 ## Current Phase 0 status
 
-The budget, WIF resources and GitHub workflow definition are present. The workflow source runs only on `main` or a manual run from `main`. The Terraform source restricts the WIF provider to the configured branch, but that condition has not yet been applied to the live provider. The Phase 0 acceptance check remains a successful `Test WIF Authentication` run in GitHub Actions. That run has not been verified here.
+The budget, WIF resources and GitHub workflow definition are present. The workflow source runs only on `main` or a manual run from `main`. The Terraform source restricts the WIF provider to the configured branch, but that condition has not yet been applied to the live provider. The first run triggered by the project upload failed before contacting GCP because the `GCP_WORKLOAD_IDENTITY_PROVIDER` repository variable was empty. Configure the three repository Actions variables listed above and rerun `Test WIF Authentication` to complete the acceptance check.
 
 Continue with the project overview in [`../README.md`](../README.md) and the live rollout procedure in [`phase-3-workflow.md`](phase-3-workflow.md).
